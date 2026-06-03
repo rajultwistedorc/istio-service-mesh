@@ -1,0 +1,33 @@
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: sample-app
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  hosts:
+    - sample-app.demo.svc.cluster.local
+    - sample-app
+  http:
+    - name: primary-route
+      timeout: 10s
+      retries:
+        attempts: 3
+        perTryTimeout: 3s
+        retryOn: connect-failure,refused-stream,503
+      route:
+        - destination:
+            host: sample-app.demo.svc.cluster.local
+            subset: v1
+          weight: 100
+        - destination:
+            host: sample-app.demo.svc.cluster.local
+            subset: v2
+          weight: 0
+      fault:
+        delay:
+          percentage:
+            value: 0
+          fixedDelay: 0s

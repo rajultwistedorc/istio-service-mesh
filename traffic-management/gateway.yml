@@ -1,0 +1,70 @@
+---
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: sample-app-gateway
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 80
+        name: http
+        protocol: HTTP
+      hosts:
+        - sample-app.example.com
+      tls:
+        httpsRedirect: true
+    - port:
+        number: 443
+        name: https
+        protocol: HTTPS
+      hosts:
+        - sample-app.example.com
+      tls:
+        mode: SIMPLE
+        credentialName: sample-app-tls
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: sample-app-ingress
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  hosts:
+    - sample-app.example.com
+  gateways:
+    - demo/sample-app-gateway
+  http:
+    - match:
+        - uri:
+            prefix: /
+      route:
+        - destination:
+            host: sample-app.demo.svc.cluster.local
+            port:
+              number: 5000
+            subset: v1
+          weight: 100
+        - destination:
+            host: sample-app.demo.svc.cluster.local
+            port:
+              number: 5000
+            subset: v2
+          weight: 0
+      corsPolicy:
+        allowOrigins:
+          - exact: https://sample-app.example.com
+        allowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        allowHeaders:
+          - authorization
+          - content-type
+        maxAge: 24h

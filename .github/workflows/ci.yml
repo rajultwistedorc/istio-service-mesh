@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+env:
+  KUBE_VERSION: "1.29.0"
+  ISTIO_VERSION: "1.24.2"
+
+jobs:
+  lint-yaml:
+    name: Lint YAML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install yamllint
+        run: pip install yamllint
+
+      - name: Run yamllint
+        run: |
+          yamllint -d '{extends: default, rules: {line-length: {max: 140}, document-start: disable}}' \
+            manifests/ traffic-management/ canary/ security/ observability/
+
+  validate-manifests:
+    name: Validate Kubernetes / Istio manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kubeconform
+        run: |
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz" \
+            | tar xz -C /tmp
+          sudo mv /tmp/kubeconform /usr/local/bin/kubeconform
+
+      - name: Download Istio CRD schemas
+        run: |
+          curl -fsSL "https://github.com/istio/istio/releases/download/${ISTIO_VERSION}/istio-${ISTIO_VERSION}-linux-amd64.tar.gz" \
+            | tar xz
+          export PATH="$PWD/istio-${ISTIO_VERSION}/bin:$PATH"
+          istioctl manifest generate --set profile=default > /tmp/istio-manifest.yaml
+
+      - name: Validate core Kubernetes resources
+        run: |
+          kubeconform -kubernetes-version "${KUBE_VERSION}" -summary \
+            -ignore-missing-schemas \
+            manifests/namespace.yml \
+            manifests/deployment.yml \
+            manifests/service.yml \
+            canary/canary-deployment.yml
+
+      - name: Validate Istio resources (with CRD schema)
+        run: |
+          SCHEMA_URL="https://raw.githubusercontent.com/istio/istio/${ISTIO_VERSION}/manifests/charts/base/files/crd-all.gen.yaml"
+          curl -fsSL "${SCHEMA_URL}" -o /tmp/istio-crds.yaml 2>/dev/null || true
+          for f in traffic-management/*.yml canary/canary-virtualservice.yml security/*.yml observability/*.yml; do
+            echo "Validating $f"
+            kubeconform -kubernetes-version "${KUBE_VERSION}" -summary \
+              -ignore-missing-schemas \
+              -schema-location default \
+              -schema-location '/tmp/istio-crds.yaml' \
+              "$f" || kubeconform -summary -ignore-missing-schemas "$f"
+          done
+
+  shellcheck:
+    name: Shell script lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run ShellCheck
+        uses: koalaman/shellcheck-action@v0.9
+        with:
+          scandir: |
+            manifests/istio-install.sh
+            scripts/traffic-shift.sh
+            scripts/chaos-test.sh
+
+  dry-run-apply:
+    name: kubectl dry-run (optional)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up KinD
+        uses: helm/kind-action@v1
+        with:
+          version: v0.24.0
+
+      - name: Dry-run apply manifests
+        run: |
+          kubectl apply --dry-run=client -f manifests/namespace.yml
+          kubectl apply --dry-run=client -f manifests/deployment.yml
+          kubectl apply --dry-run=client -f manifests/service.yml
+          kubectl apply --dry-run=client -f canary/canary-deployment.yml

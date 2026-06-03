@@ -1,0 +1,41 @@
+---
+# Canary routing: shift weight from v1 -> v2 via scripts/traffic-shift.sh
+# or patch weights manually. Requires destination-rule subsets v1/v2.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: sample-app-canary
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+    deployment-strategy: canary
+spec:
+  hosts:
+    - sample-app.demo.svc.cluster.local
+    - sample-app
+    - sample-app.example.com
+  gateways:
+    - mesh
+    - demo/sample-app-gateway
+  http:
+    - name: canary-route
+      match:
+        - headers:
+            x-canary:
+              exact: "true"
+      route:
+        - destination:
+            host: sample-app.demo.svc.cluster.local
+            subset: v2
+          weight: 100
+    - name: weighted-canary
+      timeout: 10s
+      route:
+        - destination:
+            host: sample-app.demo.svc.cluster.local
+            subset: v1
+          weight: 90
+        - destination:
+            host: sample-app.demo.svc.cluster.local
+            subset: v2
+          weight: 10

@@ -1,0 +1,63 @@
+---
+# Deny-by-default for demo namespace; allow explicit paths and principals
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  action: DENY
+  rules:
+    - from:
+        - source:
+            notNamespaces: ["demo", "istio-system"]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: sample-app-allow
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  selector:
+    matchLabels:
+      app: sample-app
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/demo/sa/sample-app
+              - cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account
+      to:
+        - operation:
+            methods: ["GET", "POST"]
+            paths: ["/hello", "/health", "/ready"]
+    - from:
+        - source:
+            namespaces: ["demo"]
+      to:
+        - operation:
+            methods: ["GET"]
+            paths: ["/hello*"]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ingress-gateway-allow
+  namespace: istio-system
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  selector:
+    matchLabels:
+      app: istio-ingressgateway
+  action: ALLOW
+  rules:
+    - to:
+        - operation:
+            hosts: ["sample-app.example.com"]
+            methods: ["GET", "POST", "OPTIONS"]

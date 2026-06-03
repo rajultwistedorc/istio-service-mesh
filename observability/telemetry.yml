@@ -1,0 +1,63 @@
+---
+# Istio Telemetry API: metrics, access logs, and distributed tracing
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: mesh-default
+  namespace: istio-system
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  tracing:
+    - providers:
+        - name: zipkin
+      randomSamplingPercentage: 10
+      customTags:
+        cluster:
+          literal:
+            value: production
+        environment:
+          environment:
+            name: ENVIRONMENT
+            defaultValue: production
+  metrics:
+    - providers:
+        - name: prometheus
+      overrides:
+        - match:
+            metric: REQUEST_COUNT
+          tagOverrides:
+            request_protocol:
+              value: "%{REQUEST_PROTOCOL}"
+        - match:
+            metric: REQUEST_DURATION
+          tagOverrides:
+            response_code:
+              value: "%{RESPONSE_CODE}"
+  accessLogging:
+    - providers:
+        - name: envoy
+      filter:
+        expression: response.code >= 400 || request.url_path.contains('/hello')
+---
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: demo-namespace
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  selector:
+    matchLabels:
+      app: sample-app
+  tracing:
+    - providers:
+        - name: zipkin
+      randomSamplingPercentage: 100
+  metrics:
+    - providers:
+        - name: prometheus
+  accessLogging:
+    - providers:
+        - name: envoy

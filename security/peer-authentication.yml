@@ -1,0 +1,31 @@
+---
+# Strict mTLS for demo namespace workloads
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: demo
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  mtls:
+    mode: STRICT
+---
+# Permissive for ingress gateway (terminate TLS at gateway, mTLS inside mesh)
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: ingress-permissive
+  namespace: istio-system
+  labels:
+    app.kubernetes.io/part-of: istio-service-mesh
+spec:
+  selector:
+    matchLabels:
+      app: istio-ingressgateway
+      istio: ingressgateway
+  mtls:
+    mode: PERMISSIVE
+  portLevelMtls:
+    443:
+      mode: STRICT
